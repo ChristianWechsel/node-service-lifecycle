@@ -3,9 +3,10 @@ import { Health } from "../health/health.js";
 import { StartUp } from "./startup.js";
 
 describe("StartUp", () => {
-  let startup: StartUp;
+  let startup: StartUp<{ value: string }>;
   let logger: Logger;
   let health: Health;
+  let factoryObjects: () => Promise<{ value: string }>;
 
   beforeEach(() => {
     logger = {
@@ -16,15 +17,18 @@ describe("StartUp", () => {
       close: jest.fn().mockResolvedValue(undefined),
     };
     health = new Health();
-    startup = new StartUp(logger, health);
+    factoryObjects = jest.fn().mockResolvedValue({ value: "created" });
+    startup = new StartUp(logger, health, factoryObjects);
   });
 
-  it("logs startup and marks the service healthy after all handlers complete", async () => {
+  it("returns factory objects and marks the service healthy after startup", async () => {
     const setStatus = jest.spyOn(health, "setStatus");
 
-    await startup.start();
+    const result = await startup.start();
 
     expect(logger.info).toHaveBeenCalledWith("Starting up...");
+    expect(factoryObjects).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ value: "created" });
     expect(setStatus).toHaveBeenCalledWith("ok");
   });
 
