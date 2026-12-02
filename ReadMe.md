@@ -29,19 +29,18 @@ A failed check changes the status to `not-ok`; once all registered checks succee
 
 ## Using Startup
 
-`StartUp` runs registered handlers sequentially in registration order, then calls the factory and returns the objects it creates. Each handler receives the configured `logger`. Use handlers for startup steps that must complete before creating or returning the application objects:
+`StartUp` calls the factory first, then runs registered handlers sequentially in registration order. Each handler receives the objects returned by the factory. Use handlers for startup steps that need those objects, such as connecting dependent services or completing initialization:
 
 ```ts
 import { StartUp } from "@christian-wechsel/node-service-lifecycle";
 
-const startup = new StartUp(logger, health, async () => {
+const startup = new StartUp(health, async () => {
    const database = await connectToDatabase();
    return { database };
 });
 
-startup.registerHandler(async ({ logger }) => {
-   logger.info("Preparing application");
-   await runMigrations();
+startup.registerHandler(async ({ database }) => {
+   await database.runMigrations();
 });
 
 const services = await startup.start();
@@ -50,7 +49,7 @@ if (services) {
 }
 ```
 
-`start()` marks the service as `ok` after the handlers and factory complete successfully, and resolves to the factory result. If a handler or the factory rejects, later handlers are skipped as applicable, the service is marked `not-ok`, and the error is logged. In that case `start()` resolves to `undefined`, so check its result before using the created objects.
+`start()` marks the service as `ok` after the factory and all handlers complete successfully, and returns the objects created and returned by the factory. If the factory or a handler rejects, remaining handlers are skipped, the service is marked `not-ok`, and `start()` resolves to `undefined`. Check its result before using the created objects.
 
 ## Using Shutdown
 

@@ -1,24 +1,15 @@
-import type { Logger } from "@christian-wechsel/logger";
 import { Health } from "../health/health.js";
 import { StartUp } from "./startup.js";
 
 describe("StartUp", () => {
   let startup: StartUp<{ value: string }>;
-  let logger: Logger;
   let health: Health;
   let factoryObjects: () => Promise<{ value: string }>;
 
   beforeEach(() => {
-    logger = {
-      info: jest.fn(),
-      warn: jest.fn(),
-      error: jest.fn(),
-      debug: jest.fn(),
-      close: jest.fn().mockResolvedValue(undefined),
-    };
     health = new Health();
     factoryObjects = jest.fn().mockResolvedValue({ value: "created" });
-    startup = new StartUp(logger, health, factoryObjects);
+    startup = new StartUp(health, factoryObjects);
   });
 
   it("returns factory objects and marks the service healthy after startup", async () => {
@@ -26,32 +17,31 @@ describe("StartUp", () => {
 
     const result = await startup.start();
 
-    expect(logger.info).toHaveBeenCalledWith("Starting up...");
     expect(factoryObjects).toHaveBeenCalledTimes(1);
     expect(result).toEqual({ value: "created" });
     expect(setStatus).toHaveBeenCalledWith("ok");
   });
 
-  it("runs handlers sequentially in registration order and passes the logger", async () => {
+  it("runs handlers sequentially in registration order and passes factory objects", async () => {
     let finishFirstHandler: () => void = () => {};
     const firstHandlerFinished = new Promise<void>((resolve) => {
       finishFirstHandler = resolve;
     });
     const events: string[] = [];
-    const receivedLoggers: Logger[] = [];
+    const receivedObjects: { value: string }[] = [];
 
     startup.registerHandler(
-      jest.fn(async (params: { logger: Logger }) => {
+      jest.fn(async (params: { value: string }) => {
         events.push("first-started");
-        receivedLoggers.push(params.logger);
+        receivedObjects.push(params);
         await firstHandlerFinished;
         events.push("first-finished");
       }),
     );
     startup.registerHandler(
-      jest.fn(async (params: { logger: Logger }) => {
+      jest.fn(async (params: { value: string }) => {
         events.push("second-started");
-        receivedLoggers.push(params.logger);
+        receivedObjects.push(params);
       }),
     );
 
@@ -68,10 +58,14 @@ describe("StartUp", () => {
       "first-finished",
       "second-started",
     ]);
-    expect(receivedLoggers).toEqual([logger, logger]);
+    expect(receivedObjects).toEqual([
+      { value: "created" },
+      { value: "created" },
+    ]);
+    expect(receivedObjects[0]).toBe(receivedObjects[1]);
   });
 
-  it("logs a handler error and skips the remaining handlers", async () => {
+  it("marks startup unhealthy and skips remaining handlers after a handler error", async () => {
     const failedHandler = jest
       .fn()
       .mockRejectedValue(new Error("startup failed"));
@@ -80,11 +74,11 @@ describe("StartUp", () => {
     startup.registerHandler(failedHandler);
     startup.registerHandler(laterHandler);
 
-    await startup.start();
+    const result = await startup.start();
 
-    expect(failedHandler).toHaveBeenCalledWith({ logger });
+    expect(failedHandler).toHaveBeenCalledWith({ value: "created" });
     expect(laterHandler).not.toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalledWith("Error: startup failed");
+    expect(result).toBeUndefined();
     expect(setStatus).toHaveBeenCalledWith("not-ok");
   });
 });

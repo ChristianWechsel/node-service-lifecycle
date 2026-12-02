@@ -1,35 +1,31 @@
-import type { Logger } from "@christian-wechsel/logger";
 import type { Health } from "../health/health.js";
 
-type Handler = (params: { logger: Logger }) => Promise<void>;
+type Handler<T> = (params: T) => Promise<void>;
 
 export class StartUp<T> {
-  private handlers: Handler[];
+  private handlers: Handler<T>[];
 
   constructor(
-    private logger: Logger,
     private health: Health,
     private factoryObjects: () => T | Promise<T>,
   ) {
     this.handlers = [];
   }
 
-  registerHandler(handler: Handler) {
+  registerHandler(handler: Handler<T>) {
     this.handlers.push(handler);
   }
 
   async start(): Promise<T | undefined> {
-    this.logger.info("Starting up...");
     try {
-      for (const handler of this.handlers) {
-        await handler({ logger: this.logger });
-      }
       const objects = await this.factoryObjects();
+      for (const handler of this.handlers) {
+        await handler(objects);
+      }
       this.health.setStatus("ok");
       return objects;
     } catch (error) {
       this.health.setStatus("not-ok");
-      this.logger.error(`${error}`);
       return undefined;
     }
   }
