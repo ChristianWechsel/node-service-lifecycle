@@ -74,11 +74,10 @@ describe("StartUp", () => {
     startup.registerHandler(failedHandler);
     startup.registerHandler(laterHandler);
 
-    const result = await startup.start();
+    await expect(startup.start()).rejects.toThrow("startup failed");
 
     expect(failedHandler).toHaveBeenCalledWith({ value: "created" });
     expect(laterHandler).not.toHaveBeenCalled();
-    expect(result).toBeUndefined();
     expect(setStatus).toHaveBeenCalledWith("not-ok");
   });
 });

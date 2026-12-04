@@ -16,7 +16,7 @@ export class StartUp<T> {
     this.handlers.push(handler);
   }
 
-  async start(): Promise<T | undefined> {
+  async start(): Promise<T> {
     try {
       const objects = await this.factoryObjects();
       for (const handler of this.handlers) {
@@ -26,7 +26,7 @@ export class StartUp<T> {
       return objects;
     } catch (error) {
       this.health.setStatus("not-ok");
-      return undefined;
+      throw error;
     }
   }
 }
