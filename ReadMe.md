@@ -43,13 +43,11 @@ startup.registerHandler(async ({ database }) => {
    await database.runMigrations();
 });
 
-const services = await startup.start();
-if (services) {
-   app.listen(port);
-}
+await startup.start();
+app.listen(port);
 ```
 
-`start()` marks the service as `ok` after the factory and all handlers complete successfully, and returns the objects created and returned by the factory. If the factory or a handler rejects, remaining handlers are skipped, the service is marked `not-ok`, and `start()` resolves to `undefined`. Check its result before using the created objects.
+`start()` marks the service as `ok` after the factory and all handlers complete successfully, and returns the objects created and returned by the factory. If the factory or a handler rejects, remaining handlers are skipped, the service is marked `not-ok`, and `start()` rejects with that error. Handle the rejection in the application startup flow; do not start serving requests unless `start()` completes successfully.
 
 ## Using Shutdown
 
@@ -58,22 +56,23 @@ if (services) {
 ```ts
 import { Shutdown } from "@christian-wechsel/node-service-lifecycle";
 
-const shutdown = new Shutdown(logger, health);
+const shutdown = new Shutdown(health);
+shutdown.addLogger(logger);
 
 shutdown.registerHandler(async ({ logger }) => {
-   logger.info("Stopping consumer");
+   logger?.info("Stopping consumer");
    await consumer.stop();
 });
 
 shutdown.registerHandler(async ({ logger }) => {
-   logger.info("Closing database connection");
+   logger?.info("Closing database connection");
    await database.close();
 });
 
 shutdown.registerShutdownAtProcess();
 ```
 
-Each handler receives an object containing the received `signal` (`SIGTERM` or `SIGINT`) and the configured `logger`. `registerShutdownAtProcess()` installs listeners for both signals. On the first signal, `Shutdown` marks the service as `not-ok`, awaits the handlers in registration order, and then exits. If a handler rejects, later handlers are skipped and the process exits with code `1`. Additional signals received while shutdown is in progress are logged and do not start the handlers again.
+Each handler receives an object containing the received `signal` (`SIGTERM` or `SIGINT`) and the configured `logger`, if one was added with `addLogger(...)`. The logger is optional, so handlers should account for it being `undefined`. `registerShutdownAtProcess()` installs listeners for both signals. On the first signal, `Shutdown` marks the service as `not-ok`, awaits the handlers in registration order, and then exits. If a handler rejects, later handlers are skipped and the process exits with code `1`. Additional signals received while shutdown is in progress are logged when a logger is configured and do not start the handlers again.
 
 ---
 
