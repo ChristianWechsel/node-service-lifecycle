@@ -18,7 +18,8 @@ describe("Shutdown", () => {
       close: jest.fn().mockResolvedValue(undefined),
     };
     health = new Health();
-    shutdown = new Shutdown(logger, health);
+    shutdown = new Shutdown(health);
+    shutdown.addLogger(logger);
 
     jest.spyOn(process, "exit").mockImplementation(() => {
       throw new Error("process.exit called");

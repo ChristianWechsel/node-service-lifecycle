@@ -4,19 +4,21 @@ import type { Health } from "../health/health.js";
 type ShutdownSignal = "SIGTERM" | "SIGINT";
 type Handler = (params: {
   signal: ShutdownSignal;
-  logger: Logger;
+  logger?: Logger;
 }) => Promise<void>;
 
 export class Shutdown {
   private count: number;
   private handlers: Handler[];
+  private logger?: Logger;
 
-  constructor(
-    private logger: Logger,
-    private health: Health,
-  ) {
+  constructor(private health: Health) {
     this.count = 0;
     this.handlers = [];
+  }
+
+  addLogger(logger: Logger) {
+    this.logger = logger;
   }
 
   registerHandler(handler: Handler) {
@@ -37,7 +39,7 @@ export class Shutdown {
     this.incrementShutdownCount();
 
     if (isFirstShutdown) {
-      this.logger.info(`Received ${signal}, shutting down gracefully`);
+      this.logger?.info(`Received ${signal}, shutting down gracefully`);
       this.health.setStatus("not-ok");
 
       try {
@@ -47,7 +49,7 @@ export class Shutdown {
       }
       process.exit();
     } else {
-      this.logger.info(`Received ${signal}, already shutting down`);
+      this.logger?.info(`Received ${signal}, already shutting down`);
     }
   }
 
